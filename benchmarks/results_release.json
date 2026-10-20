@@ -1,0 +1,372 @@
+{
+  "threshold": 0.45,
+  "trials": 12,
+  "scenarios": {
+    "control": {
+      "is_drift": false,
+      "detectors": {
+        "sentinel-full": {
+          "mean_score": 0.1445,
+          "detection_rate": 0.0,
+          "ci95": [
+            0.0,
+            0.2425
+          ],
+          "mean_ms_per_window": 71.629,
+          "mean_coherence": 0.0546
+        },
+        "sentinel-stats": {
+          "mean_score": 0.0492,
+          "detection_rate": 0.0,
+          "ci95": [
+            0.0,
+            0.2425
+          ],
+          "mean_ms_per_window": 72.055,
+          "mean_coherence": 0.0546
+        },
+        "z-score": {
+          "mean_score": 0.0348,
+          "detection_rate": 0.0,
+          "ci95": [
+            0.0,
+            0.2425
+          ],
+          "mean_ms_per_window": 0.084
+        },
+        "ewma": {
+          "mean_score": 0.0346,
+          "detection_rate": 0.0,
+          "ci95": [
+            0.0,
+            0.2425
+          ],
+          "mean_ms_per_window": 0.048
+        },
+        "cusum": {
+          "mean_score": 0.0,
+          "detection_rate": 0.0,
+          "ci95": [
+            0.0,
+            0.2425
+          ],
+          "mean_ms_per_window": 0.083
+        },
+        "psi": {
+          "mean_score": 0.3721,
+          "detection_rate": 0.1667,
+          "ci95": [
+            0.047,
+            0.448
+          ],
+          "mean_ms_per_window": 0.199
+        }
+      }
+    },
+    "level_shift": {
+      "is_drift": true,
+      "detectors": {
+        "sentinel-full": {
+          "mean_score": 0.7199,
+          "detection_rate": 1.0,
+          "ci95": [
+            0.7575,
+            1.0
+          ],
+          "mean_ms_per_window": 70.499,
+          "mean_coherence": 0.0546
+        },
+        "sentinel-stats": {
+          "mean_score": 1.0,
+          "detection_rate": 1.0,
+          "ci95": [
+            0.7575,
+            1.0
+          ],
+          "mean_ms_per_window": 73.069,
+          "mean_coherence": 0.0546
+        },
+        "z-score": {
+          "mean_score": 0.5831,
+          "detection_rate": 1.0,
+          "ci95": [
+            0.7575,
+            1.0
+          ],
+          "mean_ms_per_window": 0.086
+        },
+        "ewma": {
+          "mean_score": 0.3743,
+          "detection_rate": 0.0,
+          "ci95": [
+            0.0,
+            0.2425
+          ],
+          "mean_ms_per_window": 0.051
+        },
+        "cusum": {
+          "mean_score": 0.2921,
+          "detection_rate": 0.0,
+          "ci95": [
+            0.0,
+            0.2425
+          ],
+          "mean_ms_per_window": 0.09
+        },
+        "psi": {
+          "mean_score": 1.0,
+          "detection_rate": 1.0,
+          "ci95": [
+            0.7575,
+            1.0
+          ],
+          "mean_ms_per_window": 0.204
+        }
+      }
+    },
+    "scale_shift": {
+      "is_drift": true,
+      "detectors": {
+        "sentinel-full": {
+          "mean_score": 0.7548,
+          "detection_rate": 1.0,
+          "ci95": [
+            0.7575,
+            1.0
+          ],
+          "mean_ms_per_window": 71.606,
+          "mean_coherence": 0.0546
+        },
+        "sentinel-stats": {
+          "mean_score": 1.0,
+          "detection_rate": 1.0,
+          "ci95": [
+            0.7575,
+            1.0
+          ],
+          "mean_ms_per_window": 70.062,
+          "mean_coherence": 0.0546
+        },
+        "z-score": {
+          "mean_score": 0.09,
+          "detection_rate": 0.0,
+          "ci95": [
+            0.0,
+            0.2425
+          ],
+          "mean_ms_per_window": 0.082
+        },
+        "ewma": {
+          "mean_score": 0.0577,
+          "detection_rate": 0.0,
+          "ci95": [
+            0.0,
+            0.2425
+          ],
+          "mean_ms_per_window": 0.047
+        },
+        "cusum": {
+          "mean_score": 0.0032,
+          "detection_rate": 0.0,
+          "ci95": [
+            0.0,
+            0.2425
+          ],
+          "mean_ms_per_window": 0.081
+        },
+        "psi": {
+          "mean_score": 1.0,
+          "detection_rate": 1.0,
+          "ci95": [
+            0.7575,
+            1.0
+          ],
+          "mean_ms_per_window": 0.196
+        }
+      }
+    },
+    "gradual_shift": {
+      "is_drift": true,
+      "detectors": {
+        "sentinel-full": {
+          "mean_score": 0.6769,
+          "detection_rate": 1.0,
+          "ci95": [
+            0.7575,
+            1.0
+          ],
+          "mean_ms_per_window": 69.792,
+          "mean_coherence": 0.0546
+        },
+        "sentinel-stats": {
+          "mean_score": 0.893,
+          "detection_rate": 1.0,
+          "ci95": [
+            0.7575,
+            1.0
+          ],
+          "mean_ms_per_window": 69.357,
+          "mean_coherence": 0.0546
+        },
+        "z-score": {
+          "mean_score": 0.2582,
+          "detection_rate": 0.0,
+          "ci95": [
+            0.0,
+            0.2425
+          ],
+          "mean_ms_per_window": 0.081
+        },
+        "ewma": {
+          "mean_score": 0.1424,
+          "detection_rate": 0.0,
+          "ci95": [
+            0.0,
+            0.2425
+          ],
+          "mean_ms_per_window": 0.047
+        },
+        "cusum": {
+          "mean_score": 0.0587,
+          "detection_rate": 0.0,
+          "ci95": [
+            0.0,
+            0.2425
+          ],
+          "mean_ms_per_window": 0.081
+        },
+        "psi": {
+          "mean_score": 0.968,
+          "detection_rate": 1.0,
+          "ci95": [
+            0.7575,
+            1.0
+          ],
+          "mean_ms_per_window": 0.205
+        }
+      }
+    },
+    "ar_control": {
+      "is_drift": false,
+      "detectors": {
+        "sentinel-full": {
+          "mean_score": 0.2391,
+          "detection_rate": 0.1667,
+          "ci95": [
+            0.047,
+            0.448
+          ],
+          "mean_ms_per_window": 69.567,
+          "mean_coherence": 0.2054
+        },
+        "sentinel-stats": {
+          "mean_score": 0.1827,
+          "detection_rate": 0.25,
+          "ci95": [
+            0.0889,
+            0.5323
+          ],
+          "mean_ms_per_window": 73.426,
+          "mean_coherence": 0.2054
+        },
+        "z-score": {
+          "mean_score": 0.0809,
+          "detection_rate": 0.0,
+          "ci95": [
+            0.0,
+            0.2425
+          ],
+          "mean_ms_per_window": 0.087
+        },
+        "ewma": {
+          "mean_score": 0.0814,
+          "detection_rate": 0.0,
+          "ci95": [
+            0.0,
+            0.2425
+          ],
+          "mean_ms_per_window": 0.052
+        },
+        "cusum": {
+          "mean_score": 0.0021,
+          "detection_rate": 0.0,
+          "ci95": [
+            0.0,
+            0.2425
+          ],
+          "mean_ms_per_window": 0.088
+        },
+        "psi": {
+          "mean_score": 0.4901,
+          "detection_rate": 0.5,
+          "ci95": [
+            0.2538,
+            0.7462
+          ],
+          "mean_ms_per_window": 0.207
+        }
+      }
+    },
+    "ar_dynamics_shift": {
+      "is_drift": true,
+      "detectors": {
+        "sentinel-full": {
+          "mean_score": 0.4839,
+          "detection_rate": 0.5,
+          "ci95": [
+            0.2538,
+            0.7462
+          ],
+          "mean_ms_per_window": 73.269,
+          "mean_coherence": 0.203
+        },
+        "sentinel-stats": {
+          "mean_score": 0.5769,
+          "detection_rate": 0.5,
+          "ci95": [
+            0.2538,
+            0.7462
+          ],
+          "mean_ms_per_window": 71.027,
+          "mean_coherence": 0.203
+        },
+        "z-score": {
+          "mean_score": 0.2255,
+          "detection_rate": 0.1667,
+          "ci95": [
+            0.047,
+            0.448
+          ],
+          "mean_ms_per_window": 0.087
+        },
+        "ewma": {
+          "mean_score": 0.1429,
+          "detection_rate": 0.0,
+          "ci95": [
+            0.0,
+            0.2425
+          ],
+          "mean_ms_per_window": 0.051
+        },
+        "cusum": {
+          "mean_score": 0.0581,
+          "detection_rate": 0.0,
+          "ci95": [
+            0.0,
+            0.2425
+          ],
+          "mean_ms_per_window": 0.084
+        },
+        "psi": {
+          "mean_score": 0.8247,
+          "detection_rate": 1.0,
+          "ci95": [
+            0.7575,
+            1.0
+          ],
+          "mean_ms_per_window": 0.198
+        }
+      }
+    }
+  }
+}
