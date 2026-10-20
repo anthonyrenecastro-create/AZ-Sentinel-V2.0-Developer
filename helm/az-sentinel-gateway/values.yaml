@@ -1,7 +1,7 @@
 replicaCount: 1
 
 image:
-  repository: ghcr.io/anthonyrenecastro-create/phase-lock-rag-api-llm-data-drift-preventer
+  repository: ghcr.io/anthonyrenecastro-create/az-sentinel-gateway
   tag: latest
   pullPolicy: IfNotPresent
 
