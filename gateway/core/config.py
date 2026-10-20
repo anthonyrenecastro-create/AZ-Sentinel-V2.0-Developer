@@ -14,6 +14,10 @@ class GatewaySettings:
     allow_insecure_no_auth: bool = False
     max_tenants: int = 1000
     baseline_windows: int = 5
+    # Persistence backend selector: when db_dsn is set the gateway uses
+    # PostgreSQL (gateway/core/store_pg.py); otherwise the local SQLite store.
+    db_dsn: str = ""
+    sqlite_path: str = "az_sentinel.db"
 
 
 def _truthy(value: str) -> bool:
@@ -36,4 +40,6 @@ def load_settings() -> GatewaySettings:
         allow_insecure_no_auth=_truthy(os.getenv("ALLOW_INSECURE_NO_AUTH", "false")),
         max_tenants=int(os.getenv("MAX_TENANTS", "1000")),
         baseline_windows=int(os.getenv("BASELINE_WINDOWS", "5")),
+        db_dsn=os.getenv("AZ_SENTINEL_DB_DSN", ""),
+        sqlite_path=os.getenv("AZ_SENTINEL_DB_PATH", "az_sentinel.db"),
     )

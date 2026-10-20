@@ -6,7 +6,8 @@ from az_sentinel_core import SentinelEngine
 
 from gateway.core.config import GatewaySettings, load_settings
 from gateway.core.policy import actions_for_risk, classify_risk, enforce_circuit_breaker
-from gateway.core.schemas import StabilizeRequest, StabilizeResponse
+from gateway.core.schemas import FeedbackRequest, StabilizeRequest, StabilizeResponse
+from gateway.core.store import FeedbackRecord
 
 
 BASELINE_DIAGNOSTIC_KEYS = (
@@ -40,6 +41,70 @@ class StabilizationService:
         self.settings: GatewaySettings = load_settings()
         self._lock = Lock()
         self._tenants: dict[str, TenantRuntime] = {}
+        self._store: Any = None  # lazy: make_store(self.settings.db_dsn or None, ...)
+        # Bounded registry of recent stabilize predictions so /v1/feedback can
+        # join feedback against what was actually predicted (drift_score,
+        # risk_level, actions) at feedback time.
+        self._predictions: dict[str, dict[str, Any]] = {}
+
+    @property
+    def store(self) -> Any:
+        if self._store is None:
+            from gateway.core.store_pg import make_store
+
+            self._store = make_store(self.settings.db_dsn or None, self.settings.sqlite_path)
+        return self._store
+
+    def _register_prediction(self, request_id: str, record: dict[str, Any]) -> None:
+        with self._lock:
+            if len(self._predictions) >= 4096:
+                # FIFO eviction: dicts preserve insertion order.
+                self._predictions.pop(next(iter(self._predictions)))
+            self._predictions[request_id] = record
+
+    def record_feedback(self, req: FeedbackRequest) -> int:
+        """Persist feedback joined against the stabilize prediction registry.
+
+        Outcome taxonomy (per FeedbackRecord: correct / false_positive /
+        false_negative / partial):
+          - corrected=True and predicted red/yellow -> "correct"
+            (the flag led to a needed correction)
+          - corrected=True and predicted green   -> "false_negative"
+            (drift was missed)
+          - corrected=False                      -> "correct"
+        When the prediction is not in the registry (service restart, unknown
+        ID) the record still persists, flagged in notes; drift_score stays
+        0.0 rather than inventing a value — the false-positive rate math only
+        aggregates outcomes, so the placeholder cannot corrupt it.
+        """
+        with self._lock:
+            pred = self._predictions.get(req.request_id)
+        known = pred is not None and pred.get("tenant_id") == req.tenant_id
+        effective_risk = (
+            req.observed_risk_level or (pred["risk_level"] if pred else None) or "unknown"
+        )
+        if req.corrected and effective_risk == "green":
+            outcome = "false_negative"
+        elif req.corrected and effective_risk == "unknown":
+            outcome = "partial"
+        else:
+            outcome = "correct"
+        notes = f"correction_score={req.correction_score}"
+        if not known:
+            notes += "; prediction_not_registered"
+        if req.metadata:
+            notes += f"; metadata={req.metadata}"
+        record = FeedbackRecord(
+            tenant_id=req.tenant_id,
+            request_id=req.request_id,
+            drift_score=float(pred["drift_score"]) if known else 0.0,
+            risk_level=str(pred["risk_level"]) if known else effective_risk,
+            actions_taken=list(pred["actions"]) if known else [],
+            outcome=outcome,
+            reviewer=str(req.metadata.get("reviewer", "api")) if req.metadata else "api",
+            notes=notes,
+        )
+        return self.store.record_feedback(record)
 
     def _tenant_runtime(self, tenant_id: str) -> TenantRuntime:
         with self._lock:
@@ -113,6 +178,16 @@ class StabilizationService:
 
         actions = actions_for_risk(risk)
         actions = enforce_circuit_breaker(actions, breaker_open)
+
+        self._register_prediction(
+            req.request_id,
+            {
+                "tenant_id": req.tenant_id,
+                "drift_score": drift_score,
+                "risk_level": str(risk),
+                "actions": list(actions),
+            },
+        )
 
         return StabilizeResponse(
             request_id=req.request_id,
