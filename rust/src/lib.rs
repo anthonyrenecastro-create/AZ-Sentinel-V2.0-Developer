@@ -4,12 +4,12 @@ use pyo3::types::PyDict;
 mod engine;
 
 #[pyclass]
-pub struct DriftEngine {
+pub struct SentinelEngine {
     inner: engine::EngineState,
 }
 
 #[pymethods]
-impl DriftEngine {
+impl SentinelEngine {
     #[new]
     #[pyo3(signature = (nx, ny, n_fields, seed, baseline_windows = 5))]
     pub fn new(nx: usize, ny: usize, n_fields: usize, seed: u64, baseline_windows: u64) -> Self {
@@ -58,6 +58,9 @@ impl DriftEngine {
         d.set_item("psi", out.psi)?;
         d.set_item("embedding_shift", out.embedding_shift)?;
         d.set_item("hrm_score", out.hrm_score)?;
+        d.set_item("mesh_coherence", out.mesh_coherence)?;
+        d.set_item("persistent_genus", out.persistent_genus)?;
+        d.set_item("data_plasticity", out.data_plasticity)?;
         Ok(d.into())
     }
 
@@ -113,7 +116,7 @@ impl DriftEngine {
 }
 
 #[pymodule]
-fn phase_lock_core(_py: Python<'_>, m: &PyModule) -> PyResult<()> {
-    m.add_class::<DriftEngine>()?;
+fn az_sentinel_core(_py: Python<'_>, m: &PyModule) -> PyResult<()> {
+    m.add_class::<SentinelEngine>()?;
     Ok(())
 }

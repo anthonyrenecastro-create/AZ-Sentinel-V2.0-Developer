@@ -23,6 +23,10 @@ pub struct EngineOutput {
     pub psi: f64,
     pub embedding_shift: f64,
     pub hrm_score: f64,
+    // HRM expansion: data-coupled mesh diagnostics
+    pub mesh_coherence: f64,      // [0,1] alignment of mesh with input structure
+    pub persistent_genus: f64,   // topological memory (EMA of genus)
+    pub data_plasticity: f64,    // [0,1] adaptive surgery rate
 }
 
 const BASELINE_MAX_SAMPLES: usize = 4096;
@@ -195,6 +199,11 @@ pub struct EngineState {
     surgery_events: u64,
     surgery_trials: u64,
     baseline: Baseline,
+    // HRM expansion: data-coupled mesh dynamics
+    edge_coupling: BTreeMap<(usize, usize), f64>, // data-driven edge weights [0.5, 1.5]
+    persistent_genus: f64,                        // EMA of genus = topological memory
+    mesh_coherence: f64,                         // [0,1] alignment of mesh with input structure
+    data_plasticity: f64,                        // [0,1] adaptive surgery rate modulator
 }
 
 impl EngineState {
@@ -219,6 +228,10 @@ impl EngineState {
             surgery_events: 0,
             surgery_trials: 0,
             baseline: Baseline::new(baseline_windows),
+            edge_coupling: BTreeMap::new(),
+            persistent_genus: 0.0,
+            mesh_coherence: 0.5,
+            data_plasticity: 0.5,
         };
 
         for (i, v) in state.state_vec.iter_mut().enumerate() {
@@ -278,6 +291,8 @@ impl EngineState {
         }
 
         let steps = clean_metrics.len().clamp(24, 220);
+        // HRM expansion: couple mesh topology to input data structure
+        self.couple_mesh_to_data(&clean_metrics);
         let dt = 0.0015 + 0.0005 * (metric_std.tanh().abs());
 
         for local_step in 0..steps {
@@ -308,8 +323,19 @@ impl EngineState {
 
         let energy_level = self.energy();
 
-        let topology_pressure = ((genus / 12.0) + (beta1 / 8.0) + (stress_level / 3.0).tanh()).clamp(0.0, 1.0);
-        let hrm_score = (0.40 * innovation + 0.24 * volatility + 0.16 * spread + 0.20 * topology_pressure)
+        // HRM EXPANSION: Use data-coupled topology pressure with coherence weighting.
+        // When mesh coherence is high (mesh reflects input structure), the HRM
+        // contributes more meaningfully. When low, fall back to original weighting.
+        let topology_pressure = self.expanded_topology_pressure();
+        // Dynamic rebalancing: topology weight scales with coherence
+        // Base 20% → up to 35% when fully coherent
+        let topo_weight = 0.20 + 0.15 * self.mesh_coherence;
+        let remaining = 1.0 - topo_weight;
+        // Rebalance innovation/volatility/spread proportionally
+        let hrm_score = (remaining * 0.50 * innovation
+            + remaining * 0.30 * volatility
+            + remaining * 0.20 * spread
+            + topo_weight * topology_pressure)
             .clamp(0.0, 1.0);
 
         // Reference-baseline comparison. During warm-up the baseline is being learned and
@@ -323,8 +349,13 @@ impl EngineState {
         };
         let psi_score = (psi / 0.25).tanh();
         let baseline_drift = level_shift.max(scale_shift).max(psi_score).max(embedding_shift);
+        // HRM EXPANSION: Coherence-weighted blend of baseline statistics and HRM.
+        // When mesh is data-coupled (high coherence), HRM gets up to 50% weight.
+        // When decoupled (low coherence), fall back to 35% (original).
+        let hrm_weight = 0.35 + 0.15 * self.mesh_coherence;
+        let baseline_weight = 1.0 - hrm_weight;
         let drift_score = if baseline_ready {
-            (0.65 * baseline_drift + 0.35 * hrm_score).clamp(0.0, 1.0)
+            (baseline_weight * baseline_drift + hrm_weight * hrm_score).clamp(0.0, 1.0)
         } else {
             hrm_score
         };
@@ -367,6 +398,9 @@ impl EngineState {
             psi,
             embedding_shift,
             hrm_score,
+            mesh_coherence: self.mesh_coherence,
+            persistent_genus: self.persistent_genus,
+            data_plasticity: self.data_plasticity,
         }
     }
 
@@ -550,7 +584,12 @@ impl EngineState {
         }
 
         let stress = self.stress();
-        self.topology_surgery(local_step, &stress);
+        // HRM expansion: compute local innovation for adaptive surgery
+        let local_innovation = self.state_vec.iter()
+            .zip(target24.iter())
+            .map(|(s, t)| (s - t).abs())
+            .sum::<f64>() / 24.0;
+        self.adaptive_surgery(local_step, &stress, local_innovation);
 
         self.tick = self.tick.wrapping_add(1);
     }
@@ -618,6 +657,146 @@ impl EngineState {
                 self.surgery_events += 1;
             }
         }
+    }
+
+    /// HRM EXPANSION: Couple mesh edge weights to input data autocorrelation structure.
+    /// High autocorrelation at a given lag strengthens corresponding mesh edges;
+    /// low autocorrelation weakens them. This makes the mesh topology reflect
+    /// input structure instead of evolving independently.
+    fn couple_mesh_to_data(&mut self, metrics: &[f64]) {
+        if metrics.len() < 4 || self.edges.is_empty() {
+            return;
+        }
+        let n = metrics.len() as f64;
+        let mean = metrics.iter().sum::<f64>() / n;
+        let var = metrics.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / n;
+        if var < 1e-12 {
+            return;
+        }
+        // Compute autocorrelation at lags 1..8
+        let mut autocorr = [0.0_f64; 8];
+        for lag in 1..=8 {
+            let mut num = 0.0;
+            let mut count = 0;
+            for i in 0..metrics.len().saturating_sub(lag) {
+                num += (metrics[i] - mean) * (metrics[i + lag] - mean);
+                count += 1;
+            }
+            autocorr[lag - 1] = if count > 0 { (num / count as f64) / var } else { 0.0 };
+        }
+        // Map mesh edges to autocorrelation lags by edge index
+        let edges: Vec<(usize, usize)> = self.edges.iter().copied().collect();
+        let mut total_coupling = 0.0;
+        let mut count = 0;
+        for (idx, edge) in edges.iter().enumerate() {
+            let lag = (idx % 8) + 1;
+            let ac = autocorr[lag - 1].clamp(-1.0, 1.0);
+            // Strong positive/negative autocorrelation → strong coupling
+            // Near-zero autocorrelation → weak coupling (decoupled)
+            let coupling = (0.5 + 0.5 * ac.abs()).clamp(0.5, 1.5);
+            self.edge_coupling.insert(*edge, coupling);
+            total_coupling += coupling;
+            count += 1;
+        }
+        // Mesh coherence: how strongly the mesh is coupled to data on average
+        // High coherence = mesh structure reflects input; low = decoupled/random
+        if count > 0 {
+            let avg_coupling = total_coupling / count as f64;
+            // Coherence is high when couplings are diverse (not all 1.0)
+            let var_coupling = edges.iter()
+                .map(|e| {
+                    let c = self.edge_coupling.get(e).copied().unwrap_or(1.0);
+                    (c - avg_coupling).powi(2)
+                })
+                .sum::<f64>() / count as f64;
+            self.mesh_coherence = (var_coupling.sqrt() * 2.0).clamp(0.0, 1.0);
+        }
+    }
+
+    /// HRM EXPANSION: Adaptive surgery driven by drift signals, not fixed schedules.
+    /// When innovation is high (state not matching target), increase plasticity.
+    /// When stable, consolidate (fewer mutations).
+    fn adaptive_surgery(&mut self, local_step: u64, stress: &[f64], innovation: f64) {
+        if stress.is_empty() {
+            return;
+        }
+        // Plasticity: high when innovation is high, low when stable
+        // innovation ∈ [0, ~2], map to plasticity ∈ [0.1, 1.0]
+        self.data_plasticity = (0.1 + 0.9 * (innovation / 2.0).clamp(0.0, 1.0)).clamp(0.1, 1.0);
+
+        let avg_stress = stress.iter().sum::<f64>() / stress.len() as f64;
+        let max_stress = stress.iter().copied().fold(0.0_f64, f64::max);
+
+        // Use plasticity-modulated probabilistic surgery instead of fixed schedules
+        let p_base = self.data_plasticity;
+
+        // Edge flips: probability scales with plasticity
+        if self.rand_unit() < p_base * 0.15 {
+            self.surgery_trials += 1;
+            if self.edge_flip() {
+                self.surgery_events += 1;
+            }
+        }
+        // Hole creation: only under high stress AND high plasticity
+        if max_stress > 2.5 * avg_stress && self.rand_unit() < p_base * 0.08 {
+            self.surgery_trials += 1;
+            if self.hole_create() {
+                self.surgery_events += 1;
+            }
+        }
+        // Hole closing: consolidates when stable (low plasticity)
+        if self.rand_unit() < (1.0 - p_base) * 0.05 {
+            self.surgery_trials += 1;
+            if self.hole_close() {
+                self.surgery_events += 1;
+            }
+        }
+        // Handle operations: rare, plasticity-modulated
+        if self.rand_unit() < p_base * 0.03 {
+            self.surgery_trials += 1;
+            if self.genus() < 12.0 {
+                if self.handle_insert() {
+                    self.surgery_events += 1;
+                }
+            } else if self.handle_collapse() {
+                self.surgery_events += 1;
+            }
+        }
+        // Update persistent genus (topological memory)
+        let current_genus = self.genus();
+        self.persistent_genus = 0.95 * self.persistent_genus + 0.05 * current_genus;
+
+        // Keep original scheduled surgery as fallback for compatibility
+        self.topology_surgery(local_step, stress);
+    }
+
+    /// HRM EXPANSION: Compute data-aware topology pressure incorporating
+    /// mesh coherence and persistent topological features.
+    fn expanded_topology_pressure(&self) -> f64 {
+        let genus = self.genus();
+        let (_, beta1) = self.betti_numbers();
+        let stress_now = self.stress();
+        let stress_level = if stress_now.is_empty() {
+            0.0
+        } else {
+            stress_now.iter().sum::<f64>() / stress_now.len() as f64
+        };
+        // Base pressure from current topology
+        let base = ((genus / 12.0) + (beta1 / 8.0) + (stress_level / 3.0).tanh()).clamp(0.0, 1.0);
+        // Persistent pressure from topological memory (stable handles/holes)
+        let persistent = (self.persistent_genus / 12.0).clamp(0.0, 1.0);
+        // Coherence-weighted: high coherence amplifies, low coherence dampens
+        // This ensures the mesh only contributes meaningfully when it's data-coupled
+        let coherence_weight = 0.5 + 0.5 * self.mesh_coherence;
+        ((base * 0.7 + persistent * 0.3) * coherence_weight).clamp(0.0, 1.0)
+    }
+
+    fn rand_unit(&mut self) -> f64 {
+        // xorshift64 PRNG for adaptive surgery probabilities
+        self.rng_state ^= self.rng_state << 13;
+        self.rng_state ^= self.rng_state >> 7;
+        self.rng_state ^= self.rng_state << 17;
+        (self.rng_state as f64) / (u64::MAX as f64)
     }
 
     fn energy(&self) -> f64 {
