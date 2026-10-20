@@ -1,6 +1,27 @@
-version: "3.9"
+# AZ Sentinel V2.0 Developer — full local stack.
+#   postgres : persistence for feedback, baselines, calibration, predictions
+#   gateway  : FastAPI + compiled Rust engine (maturin --release build)
+#   frontend : React GUI behind nginx, same-origin proxy for /v1/*
+# Local dev without paid cloud: everything here runs on one machine.
+# Copy .env.example to .env and set real values before `docker compose up`.
 
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: az-sentinel-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-azsentinel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-azsentinel-dev-password}
+      POSTGRES_DB: ${POSTGRES_DB:-azsentinel}
+    volumes:
+      - az-sentinel-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-azsentinel}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
   az-sentinel-gateway:
     build:
       context: .
@@ -8,11 +29,32 @@ services:
     container_name: az-sentinel-gateway
     env_file:
       - .env
+    environment:
+      # When set, the gateway persists to PostgreSQL (store_pg); when empty,
+      # it falls back to the local SQLite store.
+      AZ_SENTINEL_DB_DSN: ${AZ_SENTINEL_DB_DSN:-postgresql://azsentinel:azsentinel-dev-password@postgres:5432/azsentinel}
     ports:
       - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://127.0.0.1:8000/v1/health"]
       interval: 10s
       timeout: 3s
       retries: 5
     restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: az-sentinel-frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - az-sentinel-gateway
+    restart: unless-stopped
+
+volumes:
+  az-sentinel-pgdata:
