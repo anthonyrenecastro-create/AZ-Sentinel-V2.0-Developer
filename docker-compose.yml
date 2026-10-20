@@ -1,11 +1,11 @@
 version: "3.9"
 
 services:
-  phase-lock-gateway:
+  az-sentinel-gateway:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: phase-lock-gateway
+    container_name: az-sentinel-gateway
     env_file:
       - .env
     ports:
