@@ -2,7 +2,7 @@ from typing import Any
 from dataclasses import dataclass, field
 from threading import Lock
 
-from phase_lock_core import DriftEngine
+from az_sentinel_core import SentinelEngine
 
 from gateway.core.config import GatewaySettings, load_settings
 from gateway.core.policy import actions_for_risk, classify_risk, enforce_circuit_breaker
@@ -26,7 +26,7 @@ class TenantLimitError(Exception):
 
 @dataclass
 class TenantRuntime:
-    engine: DriftEngine
+    engine: SentinelEngine
     spike_streak: int = 0
     lock: Lock = field(default_factory=Lock)
 
@@ -46,7 +46,7 @@ class StabilizationService:
                         f"tenant limit reached (MAX_TENANTS={self.settings.max_tenants})"
                     )
                 runtime = TenantRuntime(
-                    engine=DriftEngine(
+                    engine=SentinelEngine(
                         nx=18,
                         ny=18,
                         n_fields=10,
