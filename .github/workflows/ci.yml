@@ -100,7 +100,11 @@ jobs:
       - name: Build frontend image
         run: docker build -f frontend/Dockerfile -t az-sentinel-frontend:ci ./frontend
       - name: Compose config sanity check
-        run: docker compose config
+        run: |
+          # compose references env_file: .env, which is gitignored; the
+          # example file stands in for the CI check.
+          cp .env.example .env
+          docker compose config
 
   security:
     name: Dependency scanning (informational)
