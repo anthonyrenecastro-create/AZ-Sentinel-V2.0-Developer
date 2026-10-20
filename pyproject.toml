@@ -3,7 +3,7 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "phase-lock-gateway"
+name = "az-sentinel-gateway"
 version = "0.1.0"
 description = "FastAPI gateway for HRM manifold-surgery drift stabilization"
 requires-python = ">=3.10"
@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [project.scripts]
-phase-lock-gateway = "gateway.cli:main"
+az-sentinel-gateway = "gateway.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
