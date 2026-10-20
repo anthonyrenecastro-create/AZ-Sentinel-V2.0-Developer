@@ -11,10 +11,10 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 
-def _install_fake_phase_lock_core() -> None:
-    module = types.ModuleType("phase_lock_core")
+def _install_fake_az_sentinel_core() -> None:
+    module = types.ModuleType("az_sentinel_core")
 
-    class DriftEngine:
+    class SentinelEngine:
         def __init__(self, nx: int, ny: int, n_fields: int, seed: int, baseline_windows: int = 5) -> None:
             self.baseline_windows = baseline_windows
             self.resets = 0
@@ -46,8 +46,8 @@ def _install_fake_phase_lock_core() -> None:
         def reset_baseline(self) -> None:
             self.resets += 1
 
-    module.DriftEngine = DriftEngine
-    sys.modules["phase_lock_core"] = module
+    module.SentinelEngine = SentinelEngine
+    sys.modules["az_sentinel_core"] = module
 
 
 @pytest.fixture
@@ -55,7 +55,7 @@ def app_modules(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv("GATEWAY_API_KEY", raising=False)
     # Unit tests run without a key; production now fails closed unless this is set.
     monkeypatch.setenv("ALLOW_INSECURE_NO_AUTH", "true")
-    _install_fake_phase_lock_core()
+    _install_fake_az_sentinel_core()
 
     # Reload modules to ensure service singletons use the fake Rust extension.
     for name in [

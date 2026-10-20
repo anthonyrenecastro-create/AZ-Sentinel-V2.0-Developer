@@ -13,10 +13,10 @@ import pytest
 SCRIPT = textwrap.dedent(
     """
     import json, random
-    from phase_lock_core import DriftEngine
+    from az_sentinel_core import SentinelEngine
 
     def run(seed, windows):
-        e = DriftEngine(18, 18, 10, seed)
+        e = SentinelEngine(18, 18, 10, seed)
         return [e.stabilize(w, None) for w in windows]
 
     rng = random.Random(3)
@@ -45,7 +45,7 @@ def _run():
 def test_real_engine_behaviour():
     proc = _run()
     if proc.returncode != 0:
-        if "No module named 'phase_lock_core'" in proc.stderr and os.getenv("REQUIRE_REAL_ENGINE") != "1":
+        if "No module named 'az_sentinel_core'" in proc.stderr and os.getenv("REQUIRE_REAL_ENGINE") != "1":
             pytest.skip("Rust extension not built (run: cd rust && maturin develop --release)")
         pytest.fail(proc.stderr)
 
