@@ -67,7 +67,10 @@ jobs:
         working-directory: rust
         run: |
           python -m pip install maturin
-          maturin develop --release
+          # maturin build (not develop): the runner has no activated
+          # virtualenv, and `develop` refuses to run without one.
+          maturin build --release
+          python -m pip install target/wheels/az_sentinel_core-*.whl --force-reinstall
       - name: Run tests (real compiled engine)
         run: python -m pytest tests/ -q
 
@@ -102,7 +105,10 @@ jobs:
   security:
     name: Dependency scanning (informational)
     runs-on: ubuntu-latest
-    continue-on-error: true # informational: surfaces findings without blocking merges
+    # Informational by design: surfaces findings (e.g. the remaining
+    # starlette CVEs, pinned by the fastapi 0.111.0 line — upgrading the
+    # fastapi/pydantic chain is a separate decision) without blocking merges.
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
