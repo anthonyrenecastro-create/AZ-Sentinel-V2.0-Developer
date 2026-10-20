@@ -3,11 +3,11 @@ requires = ["maturin>=1.5,<2.0"]
 build-backend = "maturin"
 
 [project]
-name = "phase-lock-core"
+name = "az-sentinel-core"
 version = "0.1.0"
-description = "Rust core for phase-lock drift prevention gateway"
+description = "Rust core for AZ Sentinel drift prevention gateway"
 requires-python = ">=3.10"
 
 [tool.maturin]
-module-name = "phase_lock_core"
+module-name = "az_sentinel_core"
 features = ["pyo3/extension-module"]
