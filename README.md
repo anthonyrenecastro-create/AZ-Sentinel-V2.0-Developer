@@ -16,7 +16,11 @@ An API gateway middleware that helps reduce LLM/data drift using a full HRM mani
 ### 2) Commercial API contract
 
 - `POST /v1/stabilize`
-- `POST /v1/feedback`
+- `POST /v1/generation/stabilize` — full pipeline: adapter completion →
+  drift → EXECUTED corrective actions → re-evaluation (provider secrets
+  are server-env only; unconfigured providers return 503)
+- `GET /v1/generation/adapters` — server-side adapter configuration status
+- `POST /v1/feedback` — persisted to the Phase 4/8 store (SQLite or PostgreSQL)
 - `POST /v1/baseline/reset`
 - `GET /v1/health`
 - `GET /v1/telemetry` (JSON or Prometheus text with `?format=prometheus`)
@@ -261,4 +265,19 @@ helm install az-sentinel-gateway ./helm/az-sentinel-gateway
 - `metric_window` must contain at least 24 values.
 - Output vector is always bounded in `[-1, 1]` and length 24.
 - Drift score is bounded in `[0, 1]`.
-- Diagnostics now include stronger runtime metrics: `energy_level`, `stress_level`, `drift_ema`, `drift_trend`, `topology_volatility`, `surgery_rate`, `surgery_total`.
+- Diagnostics now include stronger runtime metrics: `energy_level`, `stress_level`, `drift_ema`, `drift_trend`, `topology_volatility`, `surgery_rate`, `surgery_total`, plus the HRM expansion fields `mesh_coherence`, `persistent_genus`, `data_plasticity`.
+
+## Status & Docs (2026-10-19)
+
+Phases 1–9 complete per the AZ Sentinel V2.0 directive; Phase 10
+(acceptance + this documentation set) is this commit series. Key
+measurements: release-build engine ~71 ms/window; cascade detector 100%
+decision agreement at 6% escalation; full vs stats detection tie (HRM =
+experimental toggle). See:
+
+- `docs/ARCHITECTURE.md` — component map, scoring path, cascade, data flow
+- `docs/API.md` — endpoint reference
+- `docs/SECURITY_AND_LIMITATIONS.md` — verified posture + what this build does NOT do
+- `docs/DEPLOYMENT.md` — local / Compose / Helm / CI / backup
+- `docs/REMAINING_ISSUES.md` — prioritized P0–P2
+- `benchmarks/REPORT.md` — corrected Phase 7 write-up (incl. the debug-build correction)
