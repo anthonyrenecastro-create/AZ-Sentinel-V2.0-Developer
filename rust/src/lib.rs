@@ -1,7 +1,7 @@
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
-mod engine;
+pub mod engine;
 
 #[pyclass]
 pub struct SentinelEngine {
