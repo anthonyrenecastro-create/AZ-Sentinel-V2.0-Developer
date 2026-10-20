@@ -41,9 +41,10 @@ def reset_baseline(req: BaselineResetRequest, _: None = Depends(require_api_key)
 
 
 @router.post("/feedback")
-def feedback(req: FeedbackRequest, _: None = Depends(require_api_key)) -> dict[str, str]:
+def feedback(req: FeedbackRequest, _: None = Depends(require_api_key)) -> dict[str, object]:
     telemetry_store.observe_feedback(corrected=req.corrected, risk_level=req.observed_risk_level)
-    return {"status": "accepted", "request_id": req.request_id}
+    feedback_id = service.record_feedback(req)
+    return {"status": "accepted", "request_id": req.request_id, "feedback_id": feedback_id}
 
 
 @router.get("/telemetry", response_model=None)
