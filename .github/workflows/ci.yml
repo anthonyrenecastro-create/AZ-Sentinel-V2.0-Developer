@@ -1,0 +1,120 @@
+# AZ Sentinel V2.0 Developer CI.
+#
+# Build profile note: the Rust extension MUST be built with `maturin develop
+# --release`. A debug build inflates stabilize latency ~14x (1s vs 71ms at
+# the default config), which silently invalidated our Phase 7 benchmark
+# until we caught it. Do not remove --release.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  PYTHON_VERSION: "3.12"
+  RUST_TOOLCHAIN: stable
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    name: Rust engine (build + unit tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - name: Build (release)
+        working-directory: rust
+        run: cargo build --release
+      - name: Unit tests (release)
+        working-directory: rust
+        run: cargo test --release
+
+  python:
+    name: Gateway tests (real engine, PostgreSQL service)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: azsentinel
+          POSTGRES_PASSWORD: ci-password
+          POSTGRES_DB: azsentinel
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U azsentinel"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      AZ_SENTINEL_TEST_PG_DSN: postgresql://azsentinel:ci-password@localhost:5432/azsentinel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+          python -m pip install "psycopg[binary]>=3.2"
+      - name: Build Rust extension (release)
+        working-directory: rust
+        run: |
+          python -m pip install maturin
+          maturin develop --release
+      - name: Run tests (real compiled engine)
+        run: python -m pytest tests/ -q
+
+  frontend:
+    name: Frontend (typecheck + production build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
+  docker:
+    name: Container builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build gateway image
+        run: docker build -f Dockerfile -t az-sentinel-gateway:ci .
+      - name: Build frontend image
+        run: docker build -f frontend/Dockerfile -t az-sentinel-frontend:ci ./frontend
+      - name: Compose config sanity check
+        run: docker compose config
+
+  security:
+    name: Dependency scanning (informational)
+    runs-on: ubuntu-latest
+    continue-on-error: true # informational: surfaces findings without blocking merges
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: pip-audit
+        run: |
+          python -m pip install pip-audit
+          pip-audit -r requirements-dev.txt --desc
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: npm audit (critical only)
+        working-directory: frontend
+        run: npm audit --audit-level=critical
