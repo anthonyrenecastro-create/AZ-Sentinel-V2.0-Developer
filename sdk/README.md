@@ -1,13 +1,13 @@
-# phase_lock_sdk
+# az_sentinel_sdk
 
-Simple Python SDK for the Phase-Lock Drift Prevention Gateway.
+Simple Python SDK for the AZ Sentinel V2.0 Developer.
 
 ## Quick Usage
 
 ```python
-from phase_lock_sdk import PhaseLockClient
+from az_sentinel_sdk import SentinelClient
 
-client = PhaseLockClient(base_url="http://127.0.0.1:8000", api_key="replace-me")
+client = SentinelClient(base_url="http://127.0.0.1:8000", api_key="replace-me")
 
 out = client.stabilize(
     tenant_id="acme",
