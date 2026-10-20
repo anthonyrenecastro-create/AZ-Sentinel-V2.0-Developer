@@ -17,6 +17,10 @@ BASELINE_DIAGNOSTIC_KEYS = (
     "psi",
     "embedding_shift",
     "hrm_score",
+    # HRM expansion: data-coupled mesh diagnostics
+    "mesh_coherence",
+    "persistent_genus",
+    "data_plasticity",
 )
 
 
