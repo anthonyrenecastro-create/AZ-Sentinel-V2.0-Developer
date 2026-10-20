@@ -9,3 +9,5 @@ numpy==2.1.1
 pandas==2.2.2
 matplotlib==3.9.2
 jupyter==1.1.1
+psycopg[binary]>=3.2
+pglast>=6.0

@@ -14,6 +14,9 @@ dependencies = [
   "python-multipart>=0.0.9,<0.1.0",
 ]
 
+[project.optional-dependencies]
+postgres = ["psycopg[binary]>=3.2"]
+
 [project.scripts]
 az-sentinel-gateway = "gateway.cli:main"
 
