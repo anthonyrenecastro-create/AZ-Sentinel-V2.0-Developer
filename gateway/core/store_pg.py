@@ -344,6 +344,124 @@ class PostgresStore:
         with self._lock:
             self._conn.close()
 
+    # ── Tenant keys (P0 #2, 2026-10-21) ─────────────────────────────────
+    # DAL for PersistentTenantStore (gateway/core/tenants.py). Shared row
+    # layout with PersistentStore (SQLite):
+    #   api_keys: (key_id, tenant_id, role, salt, key_hash, created_at,
+    #              expires_at, revoked_at, last_used_at, name, label, created_by)
+    # salt/key_hash are BYTEA (psycopg returns memoryview); the store layer
+    # normalizes to bytes. last_used_at/name/created_by come from migration
+    # 0002_tenant_keys.sql (idempotent ADD COLUMN IF NOT EXISTS).
+
+    def save_api_key(self, row: tuple) -> None:
+        with self._lock:
+            cur = self._conn.cursor()
+            cur.execute(
+                """INSERT INTO api_keys
+                   (key_id, tenant_id, role, salt, key_hash, created_at,
+                    expires_at, revoked_at, last_used_at, name, label, created_by)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                row,
+            )
+            cur.close()
+            self._conn.commit()
+
+    def fetch_api_key_rows(self) -> list[tuple]:
+        with self._lock:
+            cur = self._conn.cursor()
+            cur.execute(
+                "SELECT key_id, tenant_id, role, salt, key_hash, created_at, "
+                "expires_at, revoked_at, last_used_at, name, label, created_by "
+                "FROM api_keys"
+            )
+            rows = cur.fetchall()
+            cur.close()
+            self._conn.commit()
+            return rows
+
+    def revoke_api_key(self, key_id: str, revoked_at: float) -> bool:
+        with self._lock:
+            cur = self._conn.cursor()
+            cur.execute(
+                "UPDATE api_keys SET revoked_at = %s "
+                "WHERE key_id = %s AND revoked_at IS NULL",
+                (revoked_at, key_id),
+            )
+            changed = cur.rowcount > 0
+            cur.close()
+            self._conn.commit()
+            return changed
+
+    def set_api_key_expiry(self, key_id: str, expires_at: float) -> bool:
+        with self._lock:
+            cur = self._conn.cursor()
+            cur.execute(
+                "UPDATE api_keys SET expires_at = %s WHERE key_id = %s",
+                (expires_at, key_id),
+            )
+            changed = cur.rowcount > 0
+            cur.close()
+            self._conn.commit()
+            return changed
+
+    def touch_api_key(self, key_id: str, last_used_at: float) -> None:
+        with self._lock:
+            cur = self._conn.cursor()
+            cur.execute(
+                "UPDATE api_keys SET last_used_at = %s WHERE key_id = %s",
+                (last_used_at, key_id),
+            )
+            cur.close()
+            self._conn.commit()
+
+    def list_api_key_rows(self, tenant_id: str) -> list[tuple]:
+        with self._lock:
+            cur = self._conn.cursor()
+            cur.execute(
+                "SELECT key_id, tenant_id, role, salt, key_hash, created_at, "
+                "expires_at, revoked_at, last_used_at, name, label, created_by "
+                "FROM api_keys WHERE tenant_id = %s ORDER BY created_at",
+                (tenant_id,),
+            )
+            rows = cur.fetchall()
+            cur.close()
+            self._conn.commit()
+            return rows
+
+    def record_audit_event(
+        self, event: str, tenant_id: str, key_id: str, detail_json: str, created_at: float
+    ) -> None:
+        with self._lock:
+            cur = self._conn.cursor()
+            cur.execute(
+                "INSERT INTO audit_log (tenant_id, event, key_id, detail, created_at) "
+                "VALUES (%s, %s, %s, %s, %s)",
+                (tenant_id, event, key_id, detail_json, created_at),
+            )
+            cur.close()
+            self._conn.commit()
+
+    def get_audit_events(self, tenant_id: Optional[str], limit: int) -> list[tuple]:
+        with self._lock:
+            cur = self._conn.cursor()
+            if tenant_id:
+                cur.execute(
+                    "SELECT id, tenant_id, event, key_id, detail, created_at "
+                    "FROM audit_log WHERE tenant_id = %s "
+                    "ORDER BY created_at DESC LIMIT %s",
+                    (tenant_id, limit),
+                )
+            else:
+                cur.execute(
+                    "SELECT id, tenant_id, event, key_id, detail, created_at "
+                    "FROM audit_log ORDER BY created_at DESC LIMIT %s",
+                    (limit,),
+                )
+            rows = cur.fetchall()
+            cur.close()
+            self._conn.commit()
+            return rows
+
 
 def make_store(dsn: Optional[str] = None, sqlite_path: str = "az_sentinel.db"):
     """Backend selector: PostgreSQL when AZ_SENTINEL_DB_DSN is set, else SQLite."""

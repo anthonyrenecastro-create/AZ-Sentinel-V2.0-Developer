@@ -9,8 +9,8 @@
       "stats_detection": 0.0,
       "agreement_with_full": 1.0,
       "escalation_rate": 0.0,
-      "cascade_mean_ms": 0.117,
-      "full_mean_ms": 72.216
+      "cascade_mean_ms": 0.123,
+      "full_mean_ms": 73.334
     },
     "level_shift": {
       "is_drift": true,
@@ -19,8 +19,8 @@
       "stats_detection": 1.0,
       "agreement_with_full": 1.0,
       "escalation_rate": 0.0,
-      "cascade_mean_ms": 0.124,
-      "full_mean_ms": 72.331
+      "cascade_mean_ms": 0.138,
+      "full_mean_ms": 87.75
     },
     "scale_shift": {
       "is_drift": true,
@@ -29,8 +29,8 @@
       "stats_detection": 1.0,
       "agreement_with_full": 1.0,
       "escalation_rate": 0.0,
-      "cascade_mean_ms": 0.119,
-      "full_mean_ms": 72.081
+      "cascade_mean_ms": 0.143,
+      "full_mean_ms": 94.867
     },
     "gradual_shift": {
       "is_drift": true,
@@ -39,8 +39,8 @@
       "stats_detection": 1.0,
       "agreement_with_full": 1.0,
       "escalation_rate": 0.0,
-      "cascade_mean_ms": 0.116,
-      "full_mean_ms": 72.513
+      "cascade_mean_ms": 0.23,
+      "full_mean_ms": 75.033
     },
     "ar_control": {
       "is_drift": false,
@@ -49,8 +49,8 @@
       "stats_detection": 0.25,
       "agreement_with_full": 1.0,
       "escalation_rate": 0.1667,
-      "cascade_mean_ms": 12.668,
-      "full_mean_ms": 74.138
+      "cascade_mean_ms": 13.873,
+      "full_mean_ms": 73.781
     },
     "ar_dynamics_shift": {
       "is_drift": true,
@@ -59,8 +59,8 @@
       "stats_detection": 0.5,
       "agreement_with_full": 1.0,
       "escalation_rate": 0.1667,
-      "cascade_mean_ms": 12.188,
-      "full_mean_ms": 76.486
+      "cascade_mean_ms": 13.072,
+      "full_mean_ms": 82.0
     }
   },
   "overall_escalation_rate": 0.0556
