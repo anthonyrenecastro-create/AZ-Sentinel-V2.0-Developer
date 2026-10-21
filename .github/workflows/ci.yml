@@ -109,9 +109,10 @@ jobs:
   security:
     name: Dependency scanning (informational)
     runs-on: ubuntu-latest
-    # Informational by design: surfaces findings (e.g. the remaining
-    # starlette CVEs, pinned by the fastapi 0.111.0 line — upgrading the
-    # fastapi/pydantic chain is a separate decision) without blocking merges.
+    # Informational by design: surfaces findings (if any) without blocking
+    # merges. 2026-10-21: the fastapi/pydantic chain was upgraded to
+    # fastapi 0.156.8 / starlette 1.9.0 / pydantic 2.14.1, which cleared the
+    # starlette 0.37.2 CVEs the scan used to report.
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
