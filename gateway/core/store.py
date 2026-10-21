@@ -198,6 +198,35 @@ class PersistentStore:
                     resolved_at REAL
                 );
                 CREATE INDEX IF NOT EXISTS idx_predictions_tenant ON predictions(tenant_id);
+
+                -- Phase 5 tenant credential + audit tables (P0 #2, 2026-10-21).
+                -- Mirrors migrations/0001_initial.sql + 0002_tenant_keys.sql
+                -- (PostgreSQL). Keys are scrypt hashes; plaintext never stored.
+                CREATE TABLE IF NOT EXISTS api_keys (
+                    key_id      TEXT PRIMARY KEY,
+                    tenant_id   TEXT NOT NULL,
+                    role        INTEGER NOT NULL,
+                    salt        BLOB NOT NULL,
+                    key_hash    BLOB NOT NULL,
+                    created_at  REAL NOT NULL,
+                    expires_at  REAL,
+                    revoked_at  REAL,
+                    last_used_at REAL,
+                    name        TEXT NOT NULL DEFAULT '',
+                    label       TEXT NOT NULL DEFAULT '',
+                    created_by  TEXT NOT NULL DEFAULT ''
+                );
+                CREATE INDEX IF NOT EXISTS idx_api_keys_tenant ON api_keys(tenant_id);
+
+                CREATE TABLE IF NOT EXISTS audit_log (
+                    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                    tenant_id  TEXT NOT NULL DEFAULT '',
+                    event      TEXT NOT NULL,
+                    key_id     TEXT NOT NULL DEFAULT '',
+                    detail     TEXT NOT NULL DEFAULT '{}',
+                    created_at REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_audit_tenant ON audit_log(tenant_id);
             """)
             self._conn.commit()
 
@@ -457,3 +486,93 @@ class PersistentStore:
     def close(self) -> None:
         with self._lock:
             self._conn.close()
+
+    # ── Tenant keys (P0 #2, 2026-10-21) ─────────────────────────────────
+    # DAL for PersistentTenantStore (gateway/core/tenants.py). Row layout is
+    # shared with PostgresStore and documented there:
+    #   api_keys: (key_id, tenant_id, role, salt, key_hash, created_at,
+    #              expires_at, revoked_at, last_used_at, name, label, created_by)
+
+    def save_api_key(self, row: tuple) -> None:
+        """Insert a new API key row. `row` is the 12-tuple documented above."""
+        with self._lock:
+            self._conn.execute(
+                """INSERT INTO api_keys
+                   (key_id, tenant_id, role, salt, key_hash, created_at,
+                    expires_at, revoked_at, last_used_at, name, label, created_by)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                row,
+            )
+            self._conn.commit()
+
+    def fetch_api_key_rows(self) -> list[tuple]:
+        """All key rows (for authenticate's hash scan). Never includes plaintext."""
+        with self._lock:
+            return self._conn.execute(
+                "SELECT key_id, tenant_id, role, salt, key_hash, created_at, "
+                "expires_at, revoked_at, last_used_at, name, label, created_by "
+                "FROM api_keys"
+            ).fetchall()
+
+    def revoke_api_key(self, key_id: str, revoked_at: float) -> bool:
+        with self._lock:
+            cur = self._conn.execute(
+                "UPDATE api_keys SET revoked_at = ? WHERE key_id = ? AND revoked_at IS NULL",
+                (revoked_at, key_id),
+            )
+            self._conn.commit()
+            return cur.rowcount > 0
+
+    def set_api_key_expiry(self, key_id: str, expires_at: float) -> bool:
+        with self._lock:
+            cur = self._conn.execute(
+                "UPDATE api_keys SET expires_at = ? WHERE key_id = ?",
+                (expires_at, key_id),
+            )
+            self._conn.commit()
+            return cur.rowcount > 0
+
+    def touch_api_key(self, key_id: str, last_used_at: float) -> None:
+        with self._lock:
+            self._conn.execute(
+                "UPDATE api_keys SET last_used_at = ? WHERE key_id = ?",
+                (last_used_at, key_id),
+            )
+            self._conn.commit()
+
+    def list_api_key_rows(self, tenant_id: str) -> list[tuple]:
+        """Metadata rows for a tenant (never hashes in the returned dicts;
+        the DAL returns full rows, redaction happens in the store layer)."""
+        with self._lock:
+            return self._conn.execute(
+                "SELECT key_id, tenant_id, role, salt, key_hash, created_at, "
+                "expires_at, revoked_at, last_used_at, name, label, created_by "
+                "FROM api_keys WHERE tenant_id = ? ORDER BY created_at",
+                (tenant_id,),
+            ).fetchall()
+
+    def record_audit_event(
+        self, event: str, tenant_id: str, key_id: str, detail_json: str, created_at: float
+    ) -> None:
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO audit_log (tenant_id, event, key_id, detail, created_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (tenant_id, event, key_id, detail_json, created_at),
+            )
+            self._conn.commit()
+
+    def get_audit_events(self, tenant_id: Optional[str], limit: int) -> list[tuple]:
+        with self._lock:
+            if tenant_id:
+                return self._conn.execute(
+                    "SELECT id, tenant_id, event, key_id, detail, created_at "
+                    "FROM audit_log WHERE tenant_id = ? "
+                    "ORDER BY created_at DESC LIMIT ?",
+                    (tenant_id, limit),
+                ).fetchall()
+            return self._conn.execute(
+                "SELECT id, tenant_id, event, key_id, detail, created_at "
+                "FROM audit_log ORDER BY created_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
