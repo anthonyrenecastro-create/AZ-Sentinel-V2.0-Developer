@@ -19,11 +19,18 @@ import pytest
 sys.path.insert(0, ".")
 
 MIGRATION = Path("migrations/0001_initial.sql")
+MIGRATION_0002 = Path("migrations/0002_tenant_keys.sql")
 
 
 def test_migration_sql_parses_as_postgres():
     pglast = pytest.importorskip("pglast")
     sql = MIGRATION.read_text()
+    pglast.parse_sql(sql)  # raises on any grammar error
+
+
+def test_migration_0002_parses_as_postgres():
+    pglast = pytest.importorskip("pglast")
+    sql = MIGRATION_0002.read_text()
     pglast.parse_sql(sql)  # raises on any grammar error
 
 
@@ -235,5 +242,24 @@ def test_pg_live_roundtrip():
         )
         metrics = store.calibration_metrics(tenant)
         assert metrics["total_resolved"] == 1 and metrics["precision"] == 1.0
+
+        # P0 #2: tenant keys persist in PG and authenticate across store
+        # objects (restart-equivalent), then revoke cleanly.
+        from gateway.core.tenants import AuthError, PersistentTenantStore, Role
+
+        ts = PersistentTenantStore(store)
+        plain, key = ts.create_key(tenant, Role.OPERATOR, name="ci-key")
+        ctx = ts.authenticate(plain)
+        assert ctx.tenant_id == tenant and ctx.role == Role.OPERATOR
+
+        ts2 = PersistentTenantStore(PostgresStore(os.environ["AZ_SENTINEL_TEST_PG_DSN"]))
+        try:
+            ctx2 = ts2.authenticate(plain)
+            assert ctx2.key_id == key.key_id
+            assert ts2.revoke_key(key.key_id) is True
+            with pytest.raises(AuthError):
+                ts2.authenticate(plain)
+        finally:
+            ts2._backend.close()
     finally:
         store.close()
