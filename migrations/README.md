@@ -15,4 +15,8 @@ Files:
 
 - `0001_initial.sql` — feedback, baseline_versions, calibration_log,
   predictions (Phase 4), plus `api_keys` and `audit_log` tables
-  (Phase 5 schema, tenant-store persistence is a P0 follow-up).
+  (Phase 5 schema).
+- `0002_tenant_keys.sql` — backfills `last_used_at`, `name`, `created_by`
+  on `api_keys` for `PersistentTenantStore` (P0 #2, 2026-10-21);
+  idempotent `ADD COLUMN IF NOT EXISTS`, so it applies cleanly on top of
+  a database that already ran 0001.
